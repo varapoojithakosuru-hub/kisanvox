@@ -2,53 +2,59 @@
 
 > **Your Voice, Your Language, Your Farming Partner.**
 
-Kissan Vox AI is a voice-first Agentic AI agriculture hackathon project designed to help farmers access clear farming guidance, crop recommendations, weather information, market prices, and government scheme summaries naturally in **Telugu** and **English**.
+Kissan Vox AI is a voice-first Agentic AI agriculture platform built for Indian farmers — especially Telugu-speaking farmers in Andhra Pradesh — bringing together live voice assistance, weather advisories, soil & crop matching, fertilizer/pest/weed guidance, machinery, harvesting, irrigation, drought management, organic farming, plant spacing, government schemes, and loan assistance in **Telugu** and **English**.
 
-> **Status:** Frontend prototype (`Phase 1`). Backend services, live data APIs, speech recognition, and AI voice models are not connected yet.
+> **Status:** Live Voice & Backend Connected (`Phase 3 Completed`). Sarvam AI Voice Agent SDK (`@sarvam/voice-agents-sdk`), secure backend proxy, persistent farmer dashboard, and live Open-Meteo weather integration are active.
 
 ## Highlights
 
 - **Bilingual UI (English & తెలుగు):** Full-page instant language switching with native `Noto Sans Telugu` typography.
-- **Voice-First UX:** Interactive *Start Talking* UI preview modal (`VoiceModal.jsx`) with a visual soundwave animation and example farmer prompts — zero fake AI responses.
-- **Core Capabilities Grid:**
-  - Crop Recommendations
-  - Weather Information
-  - Market Price Information
-  - Farming Guidance
-  - Government Schemes
-  - Voice-Based Assistance
-- **Government Schemes Explorer:** Filterable, searchable directory of 11 central Indian agricultural schemes (`PM-KISAN`, `PMFBY`, `KCC / Kisan Rin`, `AIF`, `Soil Health Card`, `PKVY`, `SMAM`, `e-NAM`, `PMKSY`, `MIDH`, `myScheme`) linking directly to verified official `.gov.in` portals.
-- **How It Works:** Visual 4-step Agentic AI workflow (`Listen → Understand → Think → Respond`).
-- **Responsive Design:** Green, white, and light cream palette optimized for mobile, tablet, and desktop.
+- **Live Sarvam AI Voice Agent:** Official `@sarvam/voice-agents-sdk/browser` (`ConversationAgent` + `BrowserAudioInterface`) connected through a secure backend proxy (`/api/sarvam/`), keeping `SARVAM_API_KEY` strictly server-side. Supports live transcripts, listening/speaking/connecting/error states, mute/unmute, and end call.
+- **12-Tool Agricultural Service Dashboard:**
+  1. Live Weather-Based Farming Advice (Open-Meteo API + spray/fertilizer precautions)
+  2. Soil Type & Crop Selection (6 Indian soil types)
+  3. Fertilizer Advisor (crop, soil, growth stage, optional soil test)
+  4. Insect, Pest & Weed Management + Crop Photo Upload checklist
+  5. Dedicated Gram (Chickpea) Crop Protection
+  6. Smart Agricultural Machinery (14 machines + Traditional vs Modern)
+  7. Crop Harvesting & Post-Harvest Advisor
+  8. Smart Irrigation (8 methods) & Drought Management
+  9. Organic Farming Advisor
+  10. Interactive Plant Spacing Calculator (14 crops + SVG top-view diagram)
+  11. Agricultural Loan Assistant (KCC, Equipment, Tractor, Irrigation, AIF)
+  12. Personalized Farmer Dashboard (consent-gated persistent profile & history)
+- **Government Schemes & Benefits (Central + Andhra Pradesh):** Includes `Annadata Sukhibhava`, `YSR Rythu Bharosa` (marked Historical/Replaced), `APMIP`, `AP Agrisnet & RSKs`, `PM-KISAN`, `PMKSY`, `PM-KUSUM`, `SMAM`, `PMFBY`, `PKVY`, `Soil Health Card`, `AIF`, `e-NAM`, and `MIDH`.
 
 ## Tech Stack
 
-- **React 18** + **Vite 6**
-- **Tailwind CSS 3**
-- **Lucide React** icons
+- **Frontend:** React 18, Vite 6, Tailwind CSS 3, Lucide React
+- **Voice AI:** `@sarvam/voice-agents-sdk` (Sarvam Voice Agents)
+- **Backend:** Node.js proxy & persistent local DB (`server/sarvam-server.js`)
+- **Weather:** Open-Meteo live geocoding & forecast API
 
 ## Run Locally (Windows)
 
-```powershell
-cd "kissan vox ai"
-npm.cmd install
-npm.cmd run dev
-```
-
-*(In Command Prompt / macOS / Linux, use `npm install` and `npm run dev`.)*
-
-Open the local URL printed by Vite (typically `http://localhost:5173/`).
-
-## Build for Production
-
-```powershell
-npm.cmd run build
-npm.cmd run preview
-```
+1. Copy `.env.example` to `.env` and fill in your real credentials:
+   ```env
+   PORT=3001
+   SARVAM_API_KEY=your_sarvam_api_key
+   SARVAM_ORG_ID=your_org_id
+   SARVAM_WORKSPACE_ID=your_workspace_id
+   SARVAM_APP_ID=your_app_id
+   ```
+2. Install dependencies:
+   ```powershell
+   npm.cmd install
+   ```
+3. Run the backend proxy and frontend dev server in two terminals:
+   ```powershell
+   npm.cmd run server   # http://localhost:3001
+   npm.cmd run dev      # http://localhost:5173
+   ```
 
 ## Roadmap
 
-- **Phase 1:** Responsive frontend homepage, bilingual UI, and Government Schemes directory *(Completed)*
-- **Phase 2:** Speech-to-text & Telugu/English intent pipeline *(Next)*
-- **Phase 3:** Weather, mandi price, crop advisory & RAG scheme integrations *(Planned)*
-- **Phase 4:** Voice synthesis, field testing & refinement *(Planned)*
+- **Phase 1:** Responsive frontend homepage & bilingual UI *(Completed)*
+- **Phase 2:** Sarvam AI Voice Agent SDK, live speech & secure backend proxy *(Completed)*
+- **Phase 3:** Live weather API, 12 smart farming tools, AP + central schemes & KCC loan assistant *(Completed)*
+- **Phase 4:** AI vision crop-disease diagnosis, live mandi price APIs & field testing *(Next)*

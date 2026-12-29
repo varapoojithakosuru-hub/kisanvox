@@ -390,7 +390,7 @@ export const translations = {
         'Created as a national-level hackathon project, our focus starts with clean accessibility—putting Telugu and English side-by-side inside a calm, trustworthy design system ready for real Agentic AI integration.',
       imageAlt:
         'Morning dewdrops glistening on lush green rice stalks in rural India at sunrise',
-      stageBadge: 'Hackathon Prototype · Frontend Phase',
+      stageBadge: 'Hackathon Prototype · Live Voice & Backend Connected',
       pillars: [
         {
           title: 'Local Language First',
@@ -415,20 +415,20 @@ export const translations = {
         },
         {
           phase: 'Phase 2',
-          label: 'Speech-to-Text & Telugu/English Intent Pipeline',
-          status: 'Next',
-          done: false,
+          label: 'Sarvam AI Voice Agent SDK, Live Speech & Secure Proxy',
+          status: 'Completed',
+          done: true,
         },
         {
           phase: 'Phase 3',
-          label: 'Weather, Mandi Price & Crop Advisory Integrations',
-          status: 'Planned',
-          done: false,
+          label: 'Live Weather API, 12 Smart Farming Tools, AP Schemes & KCC Loans',
+          status: 'Completed',
+          done: true,
         },
         {
           phase: 'Phase 4',
-          label: 'Voice Synthesis, Field Testing & Refinement',
-          status: 'Planned',
+          label: 'AI Vision Crop-Disease Diagnosis, Live Mandi APIs & Field Testing',
+          status: 'Next',
           done: false,
         },
       ],
@@ -857,7 +857,7 @@ export const translations = {
       storyP2:
         'జాతీయ స్థాయి హ్యాకథాన్ ప్రాజెక్ట్‌గా రూపొందించబడిన ఈ హోమ్‌పేజీ, తెలుగు మరియు ఇంగ్లీష్ భాషలలో స్పష్టమైన, నమ్మకమైన, ఆధునిక ఫ్రంటెండ్ అనుభవాన్ని అందిస్తుంది.',
       imageAlt: 'గ్రామీణ భారతదేశంలో ఉదయం మంచు బిందువులతో పచ్చని వరి మొక్కలు',
-      stageBadge: 'హ్యాకథాన్ ప్రోటోటైప్ · ఫ్రంటెండ్ దశ',
+      stageBadge: 'హ్యాకథాన్ ప్రోటోటైప్ · లైవ్ వాయిస్ & బ్యాకెండ్ కనెక్ట్ అయ్యాయి',
       pillars: [
         {
           title: 'స్థానిక భాషకు ప్రాధాన్యత',
@@ -882,20 +882,20 @@ export const translations = {
         },
         {
           phase: 'దశ 2',
-          label: 'స్పీచ్-టు-టెక్స్ట్ & తెలుగు/ఇంగ్లీష్ పైప్‌లైన్',
-          status: 'తదుపరి',
-          done: false,
+          label: 'Sarvam AI వాయిస్ ఏజెంట్ SDK, లైవ్ స్పీచ్ & సెక్యూర్ ప్రాక్సీ',
+          status: 'పూర్తయింది',
+          done: true,
         },
         {
           phase: 'దశ 3',
-          label: 'వాతావరణం, మండీ ధరలు & పంట సలహాల అనుసంధానం',
-          status: 'ప్లాన్ చేయబడింది',
-          done: false,
+          label: 'లైవ్ వాతావరణ API, 12 స్మార్ట్ సాధనాలు, ఏపీ పథకాలు & KCC రుణాలు',
+          status: 'పూర్తయింది',
+          done: true,
         },
         {
           phase: 'దశ 4',
-          label: 'వాయిస్ అవుట్‌పుట్, క్షేత్ర పరీక్షలు & మెరుగుదలలు',
-          status: 'ప్లాన్ చేయబడింది',
+          label: 'AI ఫోటో వ్యాధి నిర్ధారణ, లైవ్ మండీ APIలు & క్షేత్ర పరీక్షలు',
+          status: 'తదుపరి',
           done: false,
         },
       ],
