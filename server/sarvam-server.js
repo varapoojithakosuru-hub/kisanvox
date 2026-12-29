@@ -1,8 +1,15 @@
 import { classify } from './intent.js'
 import http from 'node:http'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { computeValidationMetrics } from './validationMetrics.js'
+
+const execFileAsync = promisify(execFile)
+const VISION_SCRIPT = path.resolve(process.cwd(), 'server', 'vision_infer.py')
+const VISION_MODEL_PATH = path.resolve(process.cwd(), 'server', 'models', 'plant-disease', 'model.onnx')
 
 // Load simple .env file if present (zero extra dependencies)
 const envPath = path.resolve(process.cwd(), '.env')
@@ -634,11 +641,26 @@ async function handleSarvamRuntimeProxy(req, res, urlPath) {
   res.end(bodyText)
 }
 
+async function handleVisionStatus(res) {
+  if (!fs.existsSync(VISION_MODEL_PATH) || !fs.existsSync(VISION_SCRIPT)) {
+    sendJson(res, 200, { ok: false, visionConnected: false, message: 'Model weights not found.' })
+    return
+  }
+  try {
+    const { stdout } = await execFileAsync('python', [VISION_SCRIPT, '--verify'], { timeout: 15000 })
+    const parsed = JSON.parse(stdout.trim())
+    sendJson(res, 200, { ...parsed, visionConnected: Boolean(parsed.ok) })
+  } catch (err) {
+    sendJson(res, 500, { ok: false, visionConnected: false, error: err?.message || 'Verification failed.' })
+  }
+}
+
 async function handlePestInspect(req, res) {
   const body = await readJsonBody(req)
-  const { cropName = '', symptoms = '', hasImage = false, language = 'en' } = body
+  const { cropName = '', symptoms = '', imageBase64 = '', hasImage = false, language = 'en' } = body
+  const isTe = language === 'te'
 
-  if (!hasImage) {
+  if (!hasImage && !imageBase64) {
     sendJson(res, 400, {
       error: 'IMAGE_MISSING',
       message: 'Please select a crop photograph before submitting.',
@@ -646,24 +668,83 @@ async function handlePestInspect(req, res) {
     return
   }
 
-  const isTe = language === 'te'
+  // If imageBase64 is provided and real ONNX model exists, run ACTUAL MobileNetV2 inference
+  if (imageBase64 && fs.existsSync(VISION_MODEL_PATH) && fs.existsSync(VISION_SCRIPT)) {
+    const cleanB64 = String(imageBase64).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '')
+    const imgBuf = Buffer.from(cleanB64, 'base64')
+    const tmpFile = path.join(os.tmpdir(), `kissan-vox-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`)
+    try {
+      fs.writeFileSync(tmpFile, imgBuf)
+      const { stdout } = await execFileAsync('python', [VISION_SCRIPT, '--image', tmpFile], {
+        timeout: 30000,
+        maxBuffer: 2 * 1024 * 1024,
+      })
+      const result = JSON.parse(stdout.trim())
+
+      // Log submission in DB (NEVER marked expertVerified automatically)
+      const db = readDb()
+      const entry = {
+        id: `diag_${Date.now()}`,
+        cropName: String(cropName || (result.topPrediction?.label?.split(' ')[0] || 'Unknown')).slice(0, 80),
+        location: '',
+        growthStage: '',
+        symptoms: String(symptoms || '').slice(0, 400),
+        farmerObservation: '',
+        aiPrediction: result.topPrediction?.label || result.rawTopPrediction?.label || null,
+        confidence: result.topPrediction?.confidence ?? result.rawTopPrediction?.confidence ?? null,
+        status: result.inconclusive ? 'INCONCLUSIVE' : 'PENDING_EXPERT_REVIEW',
+        expertVerified: false,
+        expertLabel: '',
+        createdAt: new Date().toISOString(),
+      }
+      db.diagnosisRecords = [entry, ...db.diagnosisRecords].slice(0, 200)
+      writeDb(db)
+
+      sendJson(res, 200, {
+        ...result,
+        recordId: entry.id,
+        checklist: isTe
+          ? [
+              `పంట గమనిక: ${cropName || 'ఆటో-డిటెక్ట్ చేయబడింది'}`,
+              `సూచించిన పరిశీలన: తీవ్రంగా ఉంటే స్థానిక RSK లేదా KVK నిపుణులకు ఈ ఫోటోను చూపించండి.`,
+              'గమనిక: ఇది AI అంచనా మాత్రమే (నిపుణులు ధృవీకరించలేదు).',
+            ]
+          : [
+              `Crop note: ${cropName || 'Auto-detected by MobileNetV2'}`,
+              'Note: This is an AI model prediction trained on PlantVillage (lab baseline) — NOT expert-verified.',
+              'For severe wilting, stem rot, or unsupported crops (e.g., Gram/Chilli/Paddy), consult your local RSK or KVK.',
+            ],
+      })
+      return
+    } catch (err) {
+      sendJson(res, 500, {
+        ok: false,
+        visionConnected: false,
+        error: 'VISION_INFERENCE_ERROR',
+        message: err?.message || 'ONNX inference failed.',
+      })
+      return
+    } finally {
+      if (fs.existsSync(tmpFile)) {
+        try {
+          fs.unlinkSync(tmpFile)
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    }
+  }
+
   sendJson(res, 200, {
     visionConnected: false,
     status: 'PENDING_VISION_MODEL',
     message: isTe
-      ? 'ఫోటో అప్‌లోడ్ స్వీకరించబడింది. ఆటోమేటిక్ AI ఇమేజ్ డయాగ్నోసిస్ మోడల్ ఇంకా కనెక్ట్ కాలేదు — తప్పుడు వ్యాధి నిర్ధారణను నివారించడానికి, దయచేసి ఈ ఫోటోను మీ సమీప రైతు సేవా కేంద్రం (RSK) లేదా KVK నిపుణులకు చూపించండి.'
-      : 'Photo received. Automated AI image diagnosis is pending a connected vision model — to avoid an unreliable guess, please share this photo with your local Rythu Seva Kendra (RSK) or KVK specialist for accurate inspection.',
-    checklist: isTe
-      ? [
-          `పంట: ${cropName || 'పేర్కొనబడలేదు'}`,
-          `గమనించిన లక్షణాలు: ${symptoms || 'ఆకులు, కాండం మరియు కాయలపై మచ్చలు లేదా పురుగులను పరిశీలించండి.'}`,
-          'వ్యాధి తీవ్రంగా ఉంటే (ఆకులు వాడిపోవడం, కాండం కుళ్ళు, వేగంగా వ్యాపించడం), తక్షణ నిపుణుల పరిశీలన అవసరం.',
-        ]
-      : [
-          `Crop: ${cropName || 'Not specified'}`,
-          `Observed notes: ${symptoms || 'Check leaf undersides, stem collar, and pods for insects or lesions.'}`,
-          'Expert inspection is required if wilting spreads rapidly, stems rot near soil, or pod boring exceeds local thresholds.',
-        ],
+      ? 'ఫోటో అప్‌లోడ్ స్వీకరించబడింది. పూర్తి AI ఇమేజ్ అనాలిసిస్ కోసం imageBase64 పంపండి.'
+      : 'Photo received. Send imageBase64 to run real MobileNetV2 ONNX inference.',
+    checklist: [
+      `Crop: ${cropName || 'Not specified'}`,
+      `Observed notes: ${symptoms || 'Check leaf undersides, stem collar, and pods.'}`,
+    ],
   })
 }
 
@@ -693,6 +774,8 @@ export const server = http.createServer(async (req, res) => {
       await handleValidationMetrics(res)
     } else if (req.method === 'POST' && urlPath === '/api/diagnosis/feedback') {
       await handleDiagnosisFeedback(req, res)
+    } else if (req.method === 'GET' && urlPath === '/api/vision/status') {
+      await handleVisionStatus(res)
     } else if (req.method === 'GET' && urlPath.startsWith('/api/sarvam/orgs/')) {
       await handleSarvamRuntimeProxy(req, res, urlPath)
     } else if (req.method === 'POST' && urlPath === '/api/voice/stt') {

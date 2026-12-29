@@ -95,11 +95,11 @@ export async function synthesizeSpeech({ text, language }) {
   return res.json()
 }
 
-export async function inspectCropPhoto({ cropName, symptoms, hasImage, language }) {
+export async function inspectCropPhoto({ cropName, symptoms, imageBase64, hasImage, language }) {
   const res = await fetch('/api/pest/inspect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cropName, symptoms, hasImage, language }),
+    body: JSON.stringify({ cropName, symptoms, imageBase64, hasImage, language }),
   })
 
   if (!res.ok) {

@@ -17,8 +17,10 @@ yarn-error.log*
 pnpm-debug.log*
 *.log
 
-# Local persistent database
+# Local persistent database & downloaded ML weights
 server/data/db.json
+server/models/*.onnx
+server/models/**/*.onnx
 
 # Editor / OS files
 .vscode/

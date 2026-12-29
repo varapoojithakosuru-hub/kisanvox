@@ -90,6 +90,7 @@ export default function PesticidePanel({ language, onAskVoice }) {
       const res = await inspectCropPhoto({
         cropName: photoCrop,
         symptoms: photoNotes,
+        imageBase64: photoPreview,
         hasImage: true,
         language,
       })
@@ -435,13 +436,75 @@ export default function PesticidePanel({ language, onAskVoice }) {
           )}
 
           {inspectResult && (
-            <div className="rounded-2xl border border-harvest-200 bg-harvest-100/70 p-4 space-y-2 text-xs text-forest-900">
-              <p className="font-bold">{inspectResult.message}</p>
-              <ul className="list-disc pl-5 space-y-1 text-forest-800">
-                {inspectResult.checklist?.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+            <div
+              className={`rounded-2xl border p-5 space-y-3 text-xs text-forest-900 ${
+                inspectResult.inconclusive
+                  ? 'border-harvest-200 bg-harvest-100/75'
+                  : 'border-forest-200 bg-forest-50/80'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-display text-sm font-bold">{inspectResult.message}</p>
+                {inspectResult.model?.latencyMs != null && (
+                  <span className="rounded-full bg-white border border-forest-200 px-2.5 py-0.5 text-[10px] font-bold text-forest-700">
+                    {inspectResult.model.architecture} · {inspectResult.model.latencyMs} ms
+                  </span>
+                )}
+              </div>
+
+              {inspectResult.quality && !inspectResult.quality.qualityOk && (
+                <div className="rounded-xl bg-white/90 border border-harvest-200 p-3 space-y-1">
+                  <p className="font-bold text-harvest-600">
+                    {isTe ? 'చిత్ర నాణ్యత సూచనలు:' : 'Image Quality Issues Detected:'}
+                  </p>
+                  <ul className="list-disc pl-5 space-y-0.5 text-forest-800">
+                    {inspectResult.quality.issues.map((q) => (
+                      <li key={q}>{q}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {Array.isArray(inspectResult.allTop5) && inspectResult.allTop5.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-forest-700">
+                    {isTe ? 'టాప్ 5 మోడల్ అంచనాలు (ధృవీకరించబడలేదు)' : 'Top 5 Model Scores (Unverified AI Prediction)'}
+                  </p>
+                  <div className="space-y-1.5">
+                    {inspectResult.allTop5.map((pred) => (
+                      <div key={pred.classId} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-forest-900">
+                            {pred.label}{' '}
+                            <span className="font-normal text-forest-600">({pred.category})</span>
+                          </span>
+                          <span className="font-bold text-forest-800">{pred.confidencePct}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-cream-200 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-forest-600"
+                            style={{ width: `${Math.min(100, Math.max(2, pred.confidencePct))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {inspectResult.model?.sha256 && (
+                <p className="text-[10px] text-forest-600 font-mono break-all">
+                  Model SHA-256 Verified: {inspectResult.model.sha256.slice(0, 16)}… · {inspectResult.model.datasetNote}
+                </p>
+              )}
+
+              {Array.isArray(inspectResult.checklist) && inspectResult.checklist.length > 0 && (
+                <ul className="list-disc pl-5 space-y-1 text-forest-800 pt-1 border-t border-cream-300/70">
+                  {inspectResult.checklist.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </form>

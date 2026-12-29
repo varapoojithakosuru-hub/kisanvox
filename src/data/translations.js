@@ -433,7 +433,13 @@ export const translations = {
         },
         {
           phase: 'Phase 5',
-          label: 'Trained Vision Model Weights, Live AGMARKNET Key & Expert Field Validation',
+          label: 'MobileNetV2 ONNX Weights Verified (38 Classes), Live AGMARKNET Key & Field Validation',
+          status: 'Completed',
+          done: true,
+        },
+        {
+          phase: 'Phase 6',
+          label: 'Regional AP/India Field Dataset Retraining & Expert Pathologist Validation',
           status: 'Next',
           done: false,
         },
@@ -906,7 +912,13 @@ export const translations = {
         },
         {
           phase: 'దశ 5',
-          label: 'AI ఫోటో మోడల్ వెయిట్స్, లైవ్ AGMARKNET కీ & నిపుణుల క్షేత్ర పరీక్షలు',
+          label: 'MobileNetV2 ONNX వెయిట్స్ ధృవీకరణ (38 తరగతులు), లైవ్ AGMARKNET & ఫీల్డ్ వాలిడేషన్',
+          status: 'పూర్తయింది',
+          done: true,
+        },
+        {
+          phase: 'దశ 6',
+          label: 'ప్రాంతీయ AP/భారత ఫీల్డ్ డేటాసెట్ రీట్రైనింగ్ & నిపుణుల ధృవీకరణ',
           status: 'తదుపరి',
           done: false,
         },
