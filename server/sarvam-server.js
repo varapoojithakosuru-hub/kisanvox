@@ -2,6 +2,7 @@ import { classify } from './intent.js'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import { computeValidationMetrics } from './validationMetrics.js'
 
 // Load simple .env file if present (zero extra dependencies)
 const envPath = path.resolve(process.cwd(), '.env')
@@ -43,6 +44,7 @@ const DEFAULT_DB = {
   recommendations: [],
   history: [],
   marketSnapshots: [],
+  diagnosisRecords: [],
 }
 
 const DATA_GOV_RESOURCE_ID = '9ef84268-d588-465a-a308-a864a43d0070'
@@ -63,6 +65,7 @@ function readDb() {
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
       marketSnapshots: Array.isArray(parsed.marketSnapshots) ? parsed.marketSnapshots : [],
+      diagnosisRecords: Array.isArray(parsed.diagnosisRecords) ? parsed.diagnosisRecords : [],
     }
   } catch {
     return { ...DEFAULT_DB }
@@ -383,6 +386,59 @@ async function handleTts(req, res) {
   sendJson(res, 200, { audioBase64, mimeType: 'audio/wav' })
 }
 
+async function handleValidationMetrics(res) {
+  const db = readDb()
+  const metrics = computeValidationMetrics(db.diagnosisRecords)
+  sendJson(res, 200, {
+    ok: true,
+    metrics,
+    recentRecords: db.diagnosisRecords.slice(0, 20),
+  })
+}
+
+async function handleDiagnosisFeedback(req, res) {
+  const body = await readJsonBody(req)
+  const {
+    cropName = '',
+    location = '',
+    growthStage = '',
+    symptoms = '',
+    farmerObservation = '',
+    expertLabel = '',
+    expertVerified = false,
+  } = body
+
+  if (!String(cropName).trim()) {
+    sendJson(res, 400, { error: 'CROP_REQUIRED', message: 'Crop name is required.' })
+    return
+  }
+
+  const db = readDb()
+  const record = {
+    id: `diag_${Date.now()}`,
+    cropName: String(cropName).trim().slice(0, 80),
+    location: String(location).trim().slice(0, 100),
+    growthStage: String(growthStage).trim().slice(0, 60),
+    symptoms: String(symptoms).trim().slice(0, 400),
+    farmerObservation: String(farmerObservation).trim().slice(0, 400),
+    aiPrediction: null, // Explicitly null until a trained vision model is connected
+    confidence: null,
+    status: expertVerified ? 'EXPERT_VERIFIED' : 'PENDING_EXPERT_REVIEW',
+    expertVerified: Boolean(expertVerified && String(expertLabel).trim()),
+    expertLabel: Boolean(expertVerified) ? String(expertLabel).trim().slice(0, 120) : '',
+    createdAt: new Date().toISOString(),
+  }
+
+  db.diagnosisRecords = [record, ...db.diagnosisRecords].slice(0, 200)
+  writeDb(db)
+
+  sendJson(res, 201, {
+    ok: true,
+    record,
+    metrics: computeValidationMetrics(db.diagnosisRecords),
+  })
+}
+
 async function handleMarketPrices(req, res) {
   const apiKey = getDataGovApiKey()
   const fullUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
@@ -633,6 +689,10 @@ export const server = http.createServer(async (req, res) => {
       await handleMarketPrices(req, res)
     } else if (req.method === 'GET' && urlPath === '/api/market/trends') {
       await handleMarketTrends(req, res)
+    } else if (req.method === 'GET' && urlPath === '/api/validation/metrics') {
+      await handleValidationMetrics(res)
+    } else if (req.method === 'POST' && urlPath === '/api/diagnosis/feedback') {
+      await handleDiagnosisFeedback(req, res)
     } else if (req.method === 'GET' && urlPath.startsWith('/api/sarvam/orgs/')) {
       await handleSarvamRuntimeProxy(req, res, urlPath)
     } else if (req.method === 'POST' && urlPath === '/api/voice/stt') {
