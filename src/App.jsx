@@ -20,7 +20,7 @@ export default function App() {
   const [language, setLanguage] = useState('en')
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
   const [voiceContext, setVoiceContext] = useState('')
-  const [activeSmartTab, setActiveSmartTab] = useState('weather')
+  const [activeSmartTab, setActiveSmartTab] = useState('market')
 
   useEffect(() => {
     document.documentElement.lang = language

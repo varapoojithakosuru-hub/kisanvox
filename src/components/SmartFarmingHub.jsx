@@ -10,9 +10,11 @@ import {
   Scissors,
   Sprout,
   Tractor,
+  TrendingUp,
   UserCheck,
 } from 'lucide-react'
 import { useReveal } from '../hooks/useReveal'
+import MarketPricesPanel from './smart/MarketPricesPanel'
 import WeatherPanel from './smart/WeatherPanel'
 import SoilCropPanel from './smart/SoilCropPanel'
 import FertilizerPanel from './smart/FertilizerPanel'
@@ -27,6 +29,7 @@ import LoanAssistantPanel from './smart/LoanAssistantPanel'
 import FarmerDashboardPanel from './smart/FarmerDashboardPanel'
 
 const TABS = [
+  { id: 'market', icon: TrendingUp, en: 'Market Prices & MSP', te: 'మార్కెట్ ధరలు & MSP' },
   { id: 'weather', icon: CloudSun, en: 'Weather Advice', te: 'వాతావరణ సలహా' },
   { id: 'soil', icon: Layers, en: 'Soil & Crops', te: 'మట్టి & పంటలు' },
   { id: 'fertilizer', icon: FlaskConical, en: 'Fertilizer Advisor', te: 'ఎరువుల సలహా' },
@@ -124,6 +127,9 @@ export default function SmartFarmingHub({
 
         {/* Active Module View */}
         <div className="mt-8">
+          {activeTab === 'market' && (
+            <MarketPricesPanel language={language} onAskVoice={onAskVoice} />
+          )}
           {activeTab === 'weather' && (
             <WeatherPanel language={language} onAskVoice={onAskVoice} />
           )}

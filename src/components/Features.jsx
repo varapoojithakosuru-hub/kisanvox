@@ -33,6 +33,7 @@ export default function Features({ t, onStartTalking, onOpenSmartTool }) {
   const featureToSmartTab = {
     crops: 'soil',
     weather: 'weather',
+    market: 'market',
     guidance: 'fertilizer',
   }
 

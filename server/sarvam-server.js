@@ -42,6 +42,15 @@ const DEFAULT_DB = {
   profile: null,
   recommendations: [],
   history: [],
+  marketSnapshots: [],
+}
+
+const DATA_GOV_RESOURCE_ID = '9ef84268-d588-465a-a308-a864a43d0070'
+
+function getDataGovApiKey() {
+  const key = (process.env.DATA_GOV_IN_API_KEY || '').trim()
+  if (!key || key === 'your_data_gov_in_api_key_here') return ''
+  return key
 }
 
 function readDb() {
@@ -53,6 +62,7 @@ function readDb() {
       profile: parsed.profile || null,
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
       history: Array.isArray(parsed.history) ? parsed.history : [],
+      marketSnapshots: Array.isArray(parsed.marketSnapshots) ? parsed.marketSnapshots : [],
     }
   } catch {
     return { ...DEFAULT_DB }
@@ -176,6 +186,7 @@ async function handleHealth(res) {
     ok: true,
     sarvamConfigured: Boolean(getApiKey()),
     sarvamAgentConfigured: isAgentConfigured(),
+    marketApiConfigured: Boolean(getDataGovApiKey()),
     agentIdsPresent: {
       org_id: Boolean(agentCfg.org_id),
       workspace_id: Boolean(agentCfg.workspace_id),
@@ -372,6 +383,154 @@ async function handleTts(req, res) {
   sendJson(res, 200, { audioBase64, mimeType: 'audio/wav' })
 }
 
+async function handleMarketPrices(req, res) {
+  const apiKey = getDataGovApiKey()
+  const fullUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
+  const state = (fullUrl.searchParams.get('state') || 'Andhra Pradesh').trim()
+  const district = (fullUrl.searchParams.get('district') || '').trim()
+  const commodity = (fullUrl.searchParams.get('commodity') || '').trim()
+  const market = (fullUrl.searchParams.get('market') || '').trim()
+  const limit = Math.min(100, Math.max(10, Number(fullUrl.searchParams.get('limit') || 60)))
+
+  if (!apiKey) {
+    sendJson(res, 200, {
+      ok: true,
+      configured: false,
+      source: 'AGMARKNET / data.gov.in',
+      fetchedAt: new Date().toISOString(),
+      records: [],
+      message:
+        'Live AGMARKNET API key (DATA_GOV_IN_API_KEY) is not set in backend .env yet. Add your free data.gov.in key to fetch live mandi prices — no fake prices are displayed.',
+    })
+    return
+  }
+
+  const params = new URLSearchParams({
+    'api-key': apiKey,
+    format: 'json',
+    limit: String(limit),
+  })
+  if (state && state !== 'All') params.set('filters[state]', state)
+  if (district && district !== 'All') params.set('filters[district]', district)
+  if (commodity && commodity !== 'All') params.set('filters[commodity]', commodity)
+  if (market && market !== 'All') params.set('filters[market]', market)
+
+  const upstreamUrl = `https://api.data.gov.in/resource/${DATA_GOV_RESOURCE_ID}?${params.toString()}`
+  const upstream = await fetch(upstreamUrl, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  })
+
+  if (!upstream.ok) {
+    const errText = await upstream.text().catch(() => '')
+    sendJson(res, upstream.status === 429 ? 429 : 502, {
+      ok: false,
+      configured: true,
+      error: 'AGMARKNET_UPSTREAM_ERROR',
+      message:
+        upstream.status === 429
+          ? 'data.gov.in rate limit reached. Please try again in a minute.'
+          : 'Could not reach AGMARKNET / data.gov.in right now. Please retry shortly.',
+      detail: errText.slice(0, 200),
+    })
+    return
+  }
+
+  const data = await upstream.json().catch(() => ({}))
+  const rawRecords = Array.isArray(data.records) ? data.records : []
+  const records = rawRecords
+    .map((r) => ({
+      state: String(r.state || '').trim(),
+      district: String(r.district || '').trim(),
+      market: String(r.market || '').trim(),
+      commodity: String(r.commodity || '').trim(),
+      variety: String(r.variety || '').trim(),
+      grade: String(r.grade || '').trim(),
+      arrivalDate: String(r.arrival_date || '').trim(),
+      minPrice: Number(r.min_price) || 0,
+      maxPrice: Number(r.max_price) || 0,
+      modalPrice: Number(r.modal_price) || 0,
+    }))
+    .filter((r) => r.commodity && r.market && r.modalPrice > 0)
+
+  // Save real snapshots for trend analysis (deduped by date + market + commodity)
+  const fetchedAt = new Date().toISOString()
+  if (records.length > 0) {
+    const db = readDb()
+    const seen = new Set(
+      db.marketSnapshots.map((s) => `${s.arrivalDate}|${s.market}|${s.commodity}`)
+    )
+    let added = false
+    for (const rec of records) {
+      const key = `${rec.arrivalDate}|${rec.market}|${rec.commodity}`
+      if (!seen.has(key) && rec.arrivalDate) {
+        db.marketSnapshots.push({ ...rec, fetchedAt })
+        seen.add(key)
+        added = true
+      }
+    }
+    if (added) {
+      db.marketSnapshots = db.marketSnapshots.slice(-1500)
+      writeDb(db)
+    }
+  }
+
+  sendJson(res, 200, {
+    ok: true,
+    configured: true,
+    source: 'AGMARKNET / data.gov.in',
+    totalAvailable: Number(data.total || records.length),
+    fetchedAt,
+    records,
+    message:
+      records.length === 0
+        ? 'No mandi price records were reported for the selected filters.'
+        : '',
+  })
+}
+
+async function handleMarketTrends(req, res) {
+  const fullUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
+  const commodity = (fullUrl.searchParams.get('commodity') || '').trim().toLowerCase()
+  const state = (fullUrl.searchParams.get('state') || '').trim().toLowerCase()
+  const db = readDb()
+
+  const filtered = db.marketSnapshots.filter((s) => {
+    if (commodity && commodity !== 'all' && s.commodity.toLowerCase() !== commodity) return false
+    if (state && state !== 'all' && s.state.toLowerCase() !== state) return false
+    return true
+  })
+
+  // Group real snapshots by arrivalDate
+  const byDate = new Map()
+  for (const s of filtered) {
+    if (!s.arrivalDate) continue
+    if (!byDate.has(s.arrivalDate)) {
+      byDate.set(s.arrivalDate, { date: s.arrivalDate, min: s.minPrice, max: s.maxPrice, sum: 0, count: 0 })
+    }
+    const g = byDate.get(s.arrivalDate)
+    g.min = Math.min(g.min, s.minPrice)
+    g.max = Math.max(g.max, s.maxPrice)
+    g.sum += s.modalPrice
+    g.count += 1
+  }
+
+  const points = Array.from(byDate.values()).map((g) => ({
+    date: g.date,
+    avgModal: Math.round(g.sum / g.count),
+    minPrice: g.min,
+    maxPrice: g.max,
+    marketsCount: g.count,
+  }))
+
+  sendJson(res, 200, {
+    ok: true,
+    source: 'Stored AGMARKNET Snapshots',
+    totalPoints: points.length,
+    points,
+  })
+}
+
 async function handleSarvamConfig(res) {
   const cfg = getAgentConfig()
   const hasApiKey = Boolean(getApiKey())
@@ -470,6 +629,10 @@ export const server = http.createServer(async (req, res) => {
       await handleHealth(res)
     } else if (req.method === 'GET' && urlPath === '/api/sarvam/config') {
       await handleSarvamConfig(res)
+    } else if (req.method === 'GET' && urlPath === '/api/market/prices') {
+      await handleMarketPrices(req, res)
+    } else if (req.method === 'GET' && urlPath === '/api/market/trends') {
+      await handleMarketTrends(req, res)
     } else if (req.method === 'GET' && urlPath.startsWith('/api/sarvam/orgs/')) {
       await handleSarvamRuntimeProxy(req, res, urlPath)
     } else if (req.method === 'POST' && urlPath === '/api/voice/stt') {
