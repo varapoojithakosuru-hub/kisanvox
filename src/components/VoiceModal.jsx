@@ -36,6 +36,7 @@ export default function VoiceModal({
   voiceContext = '',
 }) {
   const isTe = language === 'te'
+  const isHi = language === 'hi'
 
   const [agentConfig, setAgentConfig] = useState({
     checked: false,
@@ -186,7 +187,7 @@ export default function VoiceModal({
           interaction_type: InteractionType.CALL,
           input_sample_rate: 16000,
           output_sample_rate: 16000,
-          initial_language_name: language === 'te' ? 'Telugu' : 'English',
+          initial_language_name: language === 'te' ? 'Telugu' : language === 'hi' ? 'Hindi' : 'English',
           ...(voiceContext ? { agent_variables: { page_context: voiceContext.slice(0, 400) } } : {}),
         },
         stateCallback: async (nextState) => {
@@ -387,12 +388,18 @@ export default function VoiceModal({
               id="voice-modal-title"
               className="font-display text-2xl font-extrabold text-forest-900"
             >
-              {isTe ? 'కిసాన్ వాక్స్ AI వాయిస్ ఏజెంట్' : 'Kissan Vox AI Voice Agent'}
+              {isTe
+                ? 'కిసాన్ వాక్స్ AI వాయిస్ ఏజెంట్'
+                : isHi
+                  ? 'किसान वॉक्स AI वॉइस एजेंट'
+                  : 'Kissan Vox AI Voice Agent'}
             </h2>
             <p className="text-sm text-forest-700/80 max-w-md">
               {isTe
                 ? 'మీ తెలుగు మరియు ఇంగ్లీష్ Sarvam వాయిస్ ఏజెంట్‌తో నేరుగా మాట్లాడండి.'
-                : 'Connected to your existing Sarvam AI voice agent via secure backend proxy.'}
+                : isHi
+                  ? 'अपने हिंदी, तेलुगु और अंग्रेज़ी Sarvam वॉइस एजेंट से सीधे बात करें।'
+                  : 'Connected to your existing Sarvam AI voice agent via secure backend proxy.'}
             </p>
           </div>
           <LanguageToggle language={language} onChange={onLanguageChange} />

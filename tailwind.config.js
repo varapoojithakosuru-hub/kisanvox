@@ -34,8 +34,8 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', 'sans-serif'],
-        sans: ['Inter', '"Noto Sans Telugu"', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', '"Noto Sans Telugu"', '"Noto Sans Devanagari"', 'sans-serif'],
+        sans: ['Inter', '"Noto Sans Telugu"', '"Noto Sans Devanagari"', 'sans-serif'],
       },
       boxShadow: {
         soft: '0 10px 35px -12px rgba(18, 60, 39, 0.08)',

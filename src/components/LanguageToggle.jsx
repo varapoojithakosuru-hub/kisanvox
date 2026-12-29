@@ -1,10 +1,16 @@
 import { Globe } from 'lucide-react'
 
 /**
- * Reusable English / Telugu language segmented toggle.
+ * Reusable English / Telugu / Hindi language segmented toggle.
  */
 export default function LanguageToggle({ language, onChange, tone = 'light' }) {
   const isDark = tone === 'dark'
+
+  const options = [
+    { code: 'en', label: 'EN' },
+    { code: 'te', label: 'తెలుగు' },
+    { code: 'hi', label: 'हिंदी' },
+  ]
 
   return (
     <div
@@ -17,7 +23,7 @@ export default function LanguageToggle({ language, onChange, tone = 'light' }) {
       }`}
     >
       <span
-        className={`pl-2 pr-1.5 ${
+        className={`pl-2 pr-1 ${
           isDark ? 'text-forest-200' : 'text-forest-700/80'
         }`}
         aria-hidden="true"
@@ -25,40 +31,25 @@ export default function LanguageToggle({ language, onChange, tone = 'light' }) {
         <Globe className="h-3.5 w-3.5" />
       </span>
 
-      <button
-        type="button"
-        onClick={() => onChange('en')}
-        aria-pressed={language === 'en'}
-        className={`rounded-full px-2.5 py-1 transition-all duration-200 ${
-          language === 'en'
-            ? isDark
-              ? 'bg-cream-100 text-forest-900 shadow-sm'
-              : 'bg-forest-800 text-cream-50 shadow-sm'
-            : isDark
-              ? 'text-forest-200 hover:text-cream-50'
-              : 'text-forest-700 hover:text-forest-900'
-        }`}
-      >
-        EN
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onChange('te')}
-        aria-pressed={language === 'te'}
-        className={`rounded-full px-2.5 py-1 transition-all duration-200 ${
-          language === 'te'
-            ? isDark
-              ? 'bg-cream-100 text-forest-900 shadow-sm'
-              : 'bg-forest-800 text-cream-50 shadow-sm'
-            : isDark
-              ? 'text-forest-200 hover:text-cream-50'
-              : 'text-forest-700 hover:text-forest-900'
-        }`}
-      >
-        తెలుగు
-      </button>
+      {options.map((opt) => (
+        <button
+          key={opt.code}
+          type="button"
+          onClick={() => onChange(opt.code)}
+          aria-pressed={language === opt.code}
+          className={`rounded-full px-2.5 py-1 transition-all duration-200 ${
+            language === opt.code
+              ? isDark
+                ? 'bg-cream-100 text-forest-900 shadow-sm'
+                : 'bg-forest-800 text-cream-50 shadow-sm'
+              : isDark
+                ? 'text-forest-200 hover:text-cream-50'
+                : 'text-forest-700 hover:text-forest-900'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
     </div>
   )
 }
-

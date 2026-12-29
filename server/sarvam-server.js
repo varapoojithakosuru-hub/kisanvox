@@ -160,7 +160,9 @@ function requireKey(res) {
 }
 
 function toLanguageCode(lang) {
-  return lang === 'te' ? 'te-IN' : 'en-IN'
+  if (lang === 'te') return 'te-IN'
+  if (lang === 'hi') return 'hi-IN'
+  return 'en-IN'
 }
 
 function buildSystemPrompt(lang) {

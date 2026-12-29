@@ -17,13 +17,25 @@ import VoiceModal from './components/VoiceModal'
  * and the Sarvam AI Voice Assistant modal.
  */
 export default function App() {
-  const [language, setLanguage] = useState('en')
+  const [language, setLanguage] = useState(() => {
+    try {
+      const saved = localStorage.getItem('kissan_vox_lang')
+      return saved === 'te' || saved === 'hi' || saved === 'en' ? saved : 'en'
+    } catch {
+      return 'en'
+    }
+  })
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
   const [voiceContext, setVoiceContext] = useState('')
   const [activeSmartTab, setActiveSmartTab] = useState('market')
 
   useEffect(() => {
     document.documentElement.lang = language
+    try {
+      localStorage.setItem('kissan_vox_lang', language)
+    } catch {
+      // ignore storage errors
+    }
   }, [language])
 
   const openVoice = (context = '') => {
@@ -41,7 +53,7 @@ export default function App() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const t = translations[language]
+  const t = translations[language] || translations.en
 
   return (
     <div className="min-h-screen flex flex-col bg-cream-100 text-forest-800">
