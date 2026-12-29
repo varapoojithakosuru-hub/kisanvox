@@ -1,5 +1,6 @@
 import {
   Bug,
+  ClipboardCheck,
   CloudSun,
   Droplets,
   FlaskConical,
@@ -27,6 +28,7 @@ import OrganicPanel from './smart/OrganicPanel'
 import SpacingCalculatorPanel from './smart/SpacingCalculatorPanel'
 import LoanAssistantPanel from './smart/LoanAssistantPanel'
 import FarmerDashboardPanel from './smart/FarmerDashboardPanel'
+import ExpertValidationPanel from './smart/ExpertValidationPanel'
 
 const TABS = [
   { id: 'market', icon: TrendingUp, en: 'Market Prices & MSP', te: 'మార్కెట్ ధరలు & MSP' },
@@ -41,6 +43,7 @@ const TABS = [
   { id: 'organic', icon: Leaf, en: 'Organic Farming', te: 'సేంద్రీయ సాగు' },
   { id: 'spacing', icon: Ruler, en: 'Spacing Calculator', te: 'మొక్కల దూరం' },
   { id: 'loans', icon: Landmark, en: 'Agri Loans (KCC)', te: 'వ్యవసాయ రుణాలు' },
+  { id: 'validation', icon: ClipboardCheck, en: 'AP Data & Expert QA', te: 'AP డేటా & ధృవీకరణ' },
   { id: 'dashboard', icon: UserCheck, en: 'My Dashboard', te: 'నా డాష్‌బోర్డ్' },
 ]
 
@@ -162,6 +165,9 @@ export default function SmartFarmingHub({
           )}
           {activeTab === 'loans' && (
             <LoanAssistantPanel language={language} onAskVoice={onAskVoice} />
+          )}
+          {activeTab === 'validation' && (
+            <ExpertValidationPanel language={language} />
           )}
           {activeTab === 'dashboard' && (
             <FarmerDashboardPanel

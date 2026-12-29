@@ -439,7 +439,13 @@ export const translations = {
         },
         {
           phase: 'Phase 6',
-          label: 'Regional AP/India Field Dataset Retraining & Expert Pathologist Validation',
+          label: 'AP 24-District Regional Dataset, Expert Validation Portal & Model Monitoring UI',
+          status: 'Completed',
+          done: true,
+        },
+        {
+          phase: 'Phase 7',
+          label: 'Real AP Field Image Collection, Hindi Support & Controlled Model Retraining',
           status: 'Next',
           done: false,
         },
@@ -918,7 +924,13 @@ export const translations = {
         },
         {
           phase: 'దశ 6',
-          label: 'ప్రాంతీయ AP/భారత ఫీల్డ్ డేటాసెట్ రీట్రైనింగ్ & నిపుణుల ధృవీకరణ',
+          label: 'ఏపీ 24 జిల్లాల డేటాసెట్, నిపుణుల ధృవీకరణ పోర్టల్ & మోడల్ పర్యవేక్షణ డాష్‌బోర్డ్',
+          status: 'పూర్తయింది',
+          done: true,
+        },
+        {
+          phase: 'దశ 7',
+          label: 'నిజమైన AP ఫీల్డ్ ఫోటోల సేకరణ, హిందీ మద్దతు & మోడల్ రీట్రైనింగ్',
           status: 'తదుపరి',
           done: false,
         },
