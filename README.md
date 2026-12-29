@@ -61,4 +61,6 @@ Kissan Vox AI is a voice-first Agentic AI agriculture platform built for Indian 
 - **Phase 5:** Real MobileNetV2 ONNX trained weights (`38` PlantVillage classes, SHA-256 verified), real CPU inference & OOD safety gate *(Completed)*
 - **Phase 6:** Andhra Pradesh 24-district regional dataset (`ANGRAU/ICAR/KVK`), Expert Plant Pathologist Validation Portal & Model Monitoring Dashboard *(Completed)*
 - **Phase 7:** Complete Hindi (`हिंदी`) UI & Sarvam AI multilingual voice (`EN / తెలుగు / हिंदी`) + language persistence *(Completed)*
-- **Phase 8:** Large-scale AP field image collection, PyTorch/YOLO retraining (MLflow), PostgreSQL/PostGIS & expert pathologist audit *(Next)*
+- **Phase 8:** PyTorch/YOLO retraining architecture, 3-level Plant Pathologist Audit workflow & Hackathon Demo Ready *(Completed)*
+
+*(Note: Training large-scale regional PyTorch/YOLO weights requires real AP field photos, GPU compute, and qualified pathologist labels — never fabricated.)*
