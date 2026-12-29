@@ -57,4 +57,5 @@ Kissan Vox AI is a voice-first Agentic AI agriculture platform built for Indian 
 - **Phase 1:** Responsive frontend homepage & bilingual UI *(Completed)*
 - **Phase 2:** Sarvam AI Voice Agent SDK, live speech & secure backend proxy *(Completed)*
 - **Phase 3:** Live weather API, 12 smart farming tools, AP + central schemes & KCC loan assistant *(Completed)*
-- **Phase 4:** AI vision crop-disease diagnosis, live mandi price APIs & field testing *(Next)*
+- **Phase 4:** Market prices proxy (`AGMARKNET / data.gov.in`), official MSP, field validation metrics engine & automated unit tests *(Completed)*
+- **Phase 5:** Trained AI vision model weights, live `DATA_GOV_IN_API_KEY` & expert-verified field labeling *(Next)*

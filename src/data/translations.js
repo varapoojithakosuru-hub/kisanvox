@@ -427,7 +427,13 @@ export const translations = {
         },
         {
           phase: 'Phase 4',
-          label: 'AI Vision Crop-Disease Diagnosis, Live Mandi APIs & Field Testing',
+          label: 'Market Prices Proxy, Official MSP, Field Validation Engine & Automated Tests',
+          status: 'Completed',
+          done: true,
+        },
+        {
+          phase: 'Phase 5',
+          label: 'Trained Vision Model Weights, Live AGMARKNET Key & Expert Field Validation',
           status: 'Next',
           done: false,
         },
@@ -894,7 +900,13 @@ export const translations = {
         },
         {
           phase: 'దశ 4',
-          label: 'AI ఫోటో వ్యాధి నిర్ధారణ, లైవ్ మండీ APIలు & క్షేత్ర పరీక్షలు',
+          label: 'మార్కెట్ ధరల ప్రాక్సీ, అధికారిక MSP, ఫీల్డ్ వాలిడేషన్ ఇంజిన్ & ఆటోమేటెడ్ టెస్టులు',
+          status: 'పూర్తయింది',
+          done: true,
+        },
+        {
+          phase: 'దశ 5',
+          label: 'AI ఫోటో మోడల్ వెయిట్స్, లైవ్ AGMARKNET కీ & నిపుణుల క్షేత్ర పరీక్షలు',
           status: 'తదుపరి',
           done: false,
         },
