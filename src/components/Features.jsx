@@ -26,9 +26,15 @@ const ICON_MAP = {
  * Features section displaying the 5 core Kissan Vox AI capabilities
  * in a clean, rounded, responsive grid with honest detail previews.
  */
-export default function Features({ t, onStartTalking }) {
+export default function Features({ t, onStartTalking, onOpenSmartTool }) {
   const [sectionRef, isVisible] = useReveal()
   const [selectedFeature, setSelectedFeature] = useState(null)
+
+  const featureToSmartTab = {
+    crops: 'soil',
+    weather: 'weather',
+    guidance: 'fertilizer',
+  }
 
   const handleOpenVoice = () => {
     setSelectedFeature(null)
@@ -232,6 +238,19 @@ export default function Features({ t, onStartTalking }) {
               >
                 {t.voiceModal.closeLabel}
               </button>
+              {featureToSmartTab[selectedFeature.id] && onOpenSmartTool && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tabId = featureToSmartTab[selectedFeature.id]
+                    setSelectedFeature(null)
+                    onOpenSmartTool(tabId)
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full bg-forest-800 px-5 py-2.5 text-sm font-semibold text-cream-50 hover:bg-forest-700 transition-colors"
+                >
+                  <span>{t.features.openToolCta}</span>
+                </button>
+              )}
               {selectedFeature.id === 'schemes' && (
                 <button
                   type="button"

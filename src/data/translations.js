@@ -10,6 +10,7 @@ export const translations = {
     nav: {
       home: 'Home',
       features: 'Features',
+      smartTools: 'Smart Tools',
       schemes: 'Schemes',
       howItWorks: 'How It Works',
       about: 'About',
@@ -44,6 +45,7 @@ export const translations = {
       statusPlanned: 'Planned Module',
       statusCore: 'Core Experience',
       previewPrompt: 'Preview details',
+      openToolCta: 'Open Interactive Tool',
       exploreSchemesCta: 'View Schemes Section',
       modalNote:
         'Frontend Preview: This module is designed for the upcoming backend and Agentic AI integration. Live data and AI responses are not connected yet.',
@@ -476,6 +478,7 @@ export const translations = {
     nav: {
       home: 'హోమ్',
       features: 'ఫీచర్లు',
+      smartTools: 'స్మార్ట్ సాధనాలు',
       schemes: 'పథకాలు',
       howItWorks: 'ఎలా పనిచేస్తుంది',
       about: 'మా గురించి',
@@ -510,6 +513,7 @@ export const translations = {
       statusPlanned: 'ప్లాన్ చేసిన విభాగం',
       statusCore: 'ప్రధాన అనుభవం',
       previewPrompt: 'వివరాలు చూడండి',
+      openToolCta: 'టూల్ తెరవండి',
       exploreSchemesCta: 'పథకాల విభాగం చూడండి',
       modalNote:
         'ఫ్రంటెండ్ ప్రివ్యూ: ఈ విభాగం తదుపరి బ్యాకెండ్ మరియు ఏజెంటిక్ AI ఇంటిగ్రేషన్ కోసం రూపొందించబడింది. లైవ్ డేటా మరియు AI సమాధానాలు ఇంకా కనెక్ట్ చేయబడలేదు.',

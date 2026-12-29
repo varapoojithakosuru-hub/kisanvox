@@ -17,6 +17,9 @@ yarn-error.log*
 pnpm-debug.log*
 *.log
 
+# Local persistent database
+server/data/db.json
+
 # Editor / OS files
 .vscode/
 .idea/

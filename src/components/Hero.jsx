@@ -1,13 +1,28 @@
-import { ArrowDownRight, CheckCircle2, Globe2, Mic } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowDownRight, CheckCircle2, Globe2, Mic, Search } from 'lucide-react'
 
 /**
  * Hero section with clean asymmetric layout, organic cream background,
- * custom editorial farmer visual, and honest UI preview floating badges.
+ * Search farming questions bar, custom editorial farmer visual,
+ * and voice-first CTA buttons.
  */
-export default function Hero({ t, onStartTalking }) {
+export default function Hero({ t, language = 'en', onStartTalking, onSearchQuestion }) {
+  const isTe = language === 'te'
+  const [searchText, setSearchText] = useState('')
+
   const scrollToFeatures = () => {
     const el = document.getElementById('features')
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault()
+    if (!searchText.trim()) return
+    if (onSearchQuestion) {
+      onSearchQuestion(searchText.trim())
+    } else {
+      onStartTalking()
+    }
   }
 
   return (
@@ -88,6 +103,32 @@ export default function Hero({ t, onStartTalking }) {
                 <ArrowDownRight className="h-4 w-4 text-forest-600 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
               </button>
             </div>
+
+            {/* Search Farming Questions Bar */}
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center gap-2 rounded-full border border-forest-200 bg-white p-1.5 shadow-soft max-w-xl"
+            >
+              <Search className="ml-3 h-4 w-4 shrink-0 text-forest-600" aria-hidden="true" />
+              <input
+                type="text"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder={
+                  isTe
+                    ? 'వ్యవసాయ ప్రశ్న వెతకండి (ఉదా: ఎరువులు, శనగ పురుగు, KCC)...'
+                    : 'Search farming questions (e.g. fertilizer, gram pest, drip, KCC)...'
+                }
+                aria-label={isTe ? 'వ్యవసాయ ప్రశ్న వెతకండి' : 'Search farming questions'}
+                className="flex-1 bg-transparent px-2 py-2 text-xs sm:text-sm text-forest-900 placeholder:text-forest-600/60 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-full bg-forest-600 px-4 py-2 text-xs font-semibold text-cream-50 transition-colors hover:bg-forest-700"
+              >
+                {isTe ? 'అడగండి' : 'Ask AI'}
+              </button>
+            </form>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-3 border-t border-cream-300/90 max-w-lg">
               {t.hero.highlights.map((item) => (

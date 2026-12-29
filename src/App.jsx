@@ -3,6 +3,7 @@ import { translations } from './data/translations'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import Features from './components/Features'
+import SmartFarmingHub from './components/SmartFarmingHub'
 import Schemes from './components/Schemes'
 import HowItWorks from './components/HowItWorks'
 import About from './components/About'
@@ -12,15 +13,33 @@ import VoiceModal from './components/VoiceModal'
 
 /**
  * Root application component for Kissan Vox AI.
- * Manages selected language (English / Telugu) and the Voice UI Preview modal.
+ * Manages selected language (English / Telugu), active Smart Farming Hub tab,
+ * and the Sarvam AI Voice Assistant modal.
  */
 export default function App() {
   const [language, setLanguage] = useState('en')
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
+  const [voiceContext, setVoiceContext] = useState('')
+  const [activeSmartTab, setActiveSmartTab] = useState('weather')
 
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
+
+  const openVoice = (context = '') => {
+    setVoiceContext(context)
+    setVoiceModalOpen(true)
+  }
+
+  const handleHeroSearch = (queryText) => {
+    openVoice(`Farmer searched from homepage: "${queryText}".`)
+  }
+
+  const openSmartTool = (tabId) => {
+    setActiveSmartTab(tabId)
+    const el = document.getElementById('smart-tools')
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const t = translations[language]
 
@@ -30,16 +49,31 @@ export default function App() {
         t={t}
         language={language}
         onLanguageChange={setLanguage}
-        onStartTalking={() => setVoiceModalOpen(true)}
+        onStartTalking={() => openVoice('')}
       />
 
       <main className="flex-1">
-        <Hero t={t} onStartTalking={() => setVoiceModalOpen(true)} />
-        <Features t={t} onStartTalking={() => setVoiceModalOpen(true)} />
-        <Schemes t={t} onStartTalking={() => setVoiceModalOpen(true)} />
+        <Hero
+          t={t}
+          language={language}
+          onStartTalking={() => openVoice('')}
+          onSearchQuestion={handleHeroSearch}
+        />
+        <Features
+          t={t}
+          onStartTalking={() => openVoice('')}
+          onOpenSmartTool={openSmartTool}
+        />
+        <SmartFarmingHub
+          activeTab={activeSmartTab}
+          onTabChange={setActiveSmartTab}
+          language={language}
+          onAskVoice={(ctx) => openVoice(ctx)}
+        />
+        <Schemes language={language} onStartTalking={() => openVoice('')} />
         <HowItWorks t={t} />
         <About t={t} />
-        <CtaBanner t={t} onStartTalking={() => setVoiceModalOpen(true)} />
+        <CtaBanner t={t} onStartTalking={() => openVoice('')} />
       </main>
 
       <Footer
@@ -54,8 +88,8 @@ export default function App() {
         t={t}
         language={language}
         onLanguageChange={setLanguage}
+        voiceContext={voiceContext}
       />
     </div>
   )
 }
-

@@ -1,0 +1,575 @@
+import { classify } from './intent.js'
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// Load simple .env file if present (zero extra dependencies)
+const envPath = path.resolve(process.cwd(), '.env')
+if (fs.existsSync(envPath)) {
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/)
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eqIndex = line.indexOf('=')
+    if (eqIndex === -1) continue
+    const key = line.slice(0, eqIndex).trim()
+    let val = line.slice(eqIndex + 1).trim()
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1)
+    }
+    if (!process.env[key]) {
+      process.env[key] = val
+    }
+  }
+}
+
+const PORT = Number(process.env.PORT || 3001)
+const SARVAM_BASE_URL = 'https://api.sarvam.ai'
+const SARVAM_APP_RUNTIME_URL = (
+  process.env.SARVAM_APP_RUNTIME_URL || 'https://apps.sarvam.ai/api/app-runtime/'
+).replace(/\/?$/, '/')
+const STT_MODEL = process.env.SARVAM_STT_MODEL || 'saaras:v3'
+const CHAT_MODEL = process.env.SARVAM_CHAT_MODEL || 'sarvam-105b'
+const TTS_MODEL = process.env.SARVAM_TTS_MODEL || 'bulbul:v3'
+const TTS_SPEAKER = process.env.SARVAM_TTS_SPEAKER || 'priya'
+const MAX_BODY_BYTES = 12 * 1024 * 1024 // 12 MB for short audio clips & crop images
+
+// Persistent JSON database (zero external DB dependencies)
+const DB_DIR = path.resolve(process.cwd(), 'server', 'data')
+const DB_PATH = path.join(DB_DIR, 'db.json')
+
+const DEFAULT_DB = {
+  profile: null,
+  recommendations: [],
+  history: [],
+}
+
+function readDb() {
+  try {
+    if (!fs.existsSync(DB_PATH)) return { ...DEFAULT_DB }
+    const raw = fs.readFileSync(DB_PATH, 'utf8')
+    const parsed = JSON.parse(raw)
+    return {
+      profile: parsed.profile || null,
+      recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+    }
+  } catch {
+    return { ...DEFAULT_DB }
+  }
+}
+
+function writeDb(nextDb) {
+  if (!fs.existsSync(DB_DIR)) {
+    fs.mkdirSync(DB_DIR, { recursive: true })
+  }
+  const tmpPath = `${DB_PATH}.tmp`
+  fs.writeFileSync(tmpPath, JSON.stringify(nextDb, null, 2), 'utf8')
+  fs.renameSync(tmpPath, DB_PATH)
+}
+
+function getApiKey() {
+  const key = (process.env.SARVAM_API_KEY || '').trim()
+  if (!key || key === 'your_sarvam_api_key_here') return ''
+  return key
+}
+
+function getAgentConfig() {
+  const clean = (val, placeholder) => {
+    const trimmed = (val || '').trim()
+    return trimmed && trimmed !== placeholder ? trimmed : ''
+  }
+  return {
+    org_id: clean(process.env.SARVAM_ORG_ID, 'your_org_id_here'),
+    workspace_id: clean(process.env.SARVAM_WORKSPACE_ID, 'your_workspace_id_here'),
+    app_id: clean(process.env.SARVAM_APP_ID, 'your_app_id_here'),
+  }
+}
+
+function isAgentConfigured() {
+  const cfg = getAgentConfig()
+  return Boolean(getApiKey() && cfg.org_id && cfg.workspace_id && cfg.app_id)
+}
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  })
+  res.end(JSON.stringify(payload))
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let total = 0
+    const chunks = []
+    req.on('data', (chunk) => {
+      total += chunk.length
+      if (total > MAX_BODY_BYTES) {
+        reject(new Error('Request payload too large (max 12 MB).'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8')
+        resolve(text ? JSON.parse(text) : {})
+      } catch {
+        reject(new Error('Invalid JSON body.'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function requireKey(res) {
+  const apiKey = getApiKey()
+  if (!apiKey) {
+    sendJson(res, 503, {
+      error: 'SARVAM_API_KEY_MISSING',
+      message:
+        'Sarvam AI API key is not configured on the backend server. Add SARVAM_API_KEY to your .env file and restart the server.',
+    })
+    return null
+  }
+  return apiKey
+}
+
+function toLanguageCode(lang) {
+  return lang === 'te' ? 'te-IN' : 'en-IN'
+}
+
+function buildSystemPrompt(lang) {
+  if (lang === 'te') {
+    return [
+      'మీరు "కిసాన్ వాక్స్ AI" (Kissan Vox AI) — ఆంధ్రప్రదేశ్ మరియు భారతదేశ రైతుల కోసం సులభమైన, నమ్మకమైన వ్యవసాయ వాయిస్ సహాయకుడు.',
+      'ఎల్లప్పుడూ సులభమైన, స్పష్టమైన తెలుగులో మాత్రమే సమాధానం ఇవ్వండి (చిన్న వాక్యాలు, రైతులకు అర్థమయ్యే భాష).',
+      'విషయాలు: పంటల ఎంపిక, మట్టి రకాలు, ఎరువులు, పురుగులు & కలుపు నివారణ, శనగ పంట రక్షణ, వాతావరణ సలహాలు, ఆధునిక వ్యవసాయ యంత్రాలు, కోత & పోస్ట్-హార్వెస్ట్, స్మార్ట్ నీటిపారుదల, కరువు నిర్వహణ, సేంద్రీయ వ్యవసాయం, మొక్కల మధ్య దూరం, ప్రభుత్వ పథకాలు (PM-KISAN, అన్నదాత సుఖీభవ, APMIP, SMAM, PMFBY), వ్యవసాయ రుణాలు (KCC).',
+      'ఖచ్చితత్వం & భద్రతా నియమాలు:',
+      '- రసాయన పురుగుమందులు, కలుపు మందులు లేదా ఎరువులకు నిర్దిష్ట మోతాదులను (ml/L, kg/acre వంటివి) ఊహించి చెప్పవద్దు. ఎప్పుడూ లేబుల్ సూచనలు, సాయిల్ హెల్త్ కార్డ్ లేదా సమీప KVK / రైతు సేవా కేంద్రం (RSK) / వ్యవసాయ అధికారిని సంప్రదించమని చెప్పండి.',
+      '- బ్యాంకు వడ్డీ రేట్లు, రుణ ఆమోదం లేదా సబ్సిడీ గడువులను హామీ ఇవ్వవద్దు లేదా ఊహించవద్దు.',
+      '- ఖచ్చితమైన లైవ్ మార్కెట్ ధరలు లేదా వాతావరణ సంఖ్యలను ఊహించవద్దు.',
+      '- సమాధానాన్ని 3 నుండి 5 చిన్న వాక్యాలలో సంక్షిప్తంగా ఉంచండి, తద్వారా వాయిస్ ద్వారా వినడానికి సులభంగా ఉంటుంది.',
+    ].join('\n')
+  }
+
+  return [
+    'You are Kissan Vox AI, a warm, practical, voice-first smart farming assistant for Indian farmers, especially Telugu-speaking farmers in Andhra Pradesh.',
+    'Always reply in simple, clear English using short sentences suitable for spoken audio.',
+    'Topics: crop selection, soil types, fertilizers, pest and weed management, Gram protection, weather-based farming advice, smart agricultural machinery, harvesting technology, smart irrigation, drought management, organic farming, plant spacing, government schemes (PM-KISAN, Annadata Sukhibhava, APMIP, SMAM, PMFBY), and agricultural loans (KCC).',
+    'Accuracy & safety rules:',
+    '- NEVER invent or recommend unsupported chemical pesticide, herbicide, or fertilizer dosages. Always advise checking the official product label, Soil Health Card, or local KVK / Rythu Seva Kendra (RSK) / agriculture officer.',
+    '- NEVER guarantee loan approval or invent interest rates, subsidy percentages, or deadlines.',
+    '- NEVER fabricate live weather numbers or mandi prices if they are not provided in the context.',
+    '- Keep responses concise (3 to 5 short sentences) so they are easy to listen to aloud.',
+  ].join('\n')
+}
+
+async function handleHealth(res) {
+  const db = readDb()
+  const agentCfg = getAgentConfig()
+  sendJson(res, 200, {
+    ok: true,
+    sarvamConfigured: Boolean(getApiKey()),
+    sarvamAgentConfigured: isAgentConfigured(),
+    agentIdsPresent: {
+      org_id: Boolean(agentCfg.org_id),
+      workspace_id: Boolean(agentCfg.workspace_id),
+      app_id: Boolean(agentCfg.app_id),
+    },
+    databaseReady: true,
+    counts: {
+      hasProfile: Boolean(db.profile),
+      recommendations: db.recommendations.length,
+      history: db.history.length,
+    },
+    models: {
+      stt: STT_MODEL,
+      chat: CHAT_MODEL,
+      tts: TTS_MODEL,
+      speaker: TTS_SPEAKER,
+    },
+  })
+}
+
+async function handleStt(req, res) {
+  const apiKey = requireKey(res)
+  if (!apiKey) return
+
+  const body = await readJsonBody(req)
+  const { audioBase64, mimeType = 'audio/webm', language = 'en' } = body
+
+  if (!audioBase64 || typeof audioBase64 !== 'string') {
+    sendJson(res, 400, { error: 'AUDIO_MISSING', message: 'No audio recording was received.' })
+    return
+  }
+
+  const audioBuffer = Buffer.from(audioBase64, 'base64')
+  if (audioBuffer.length < 200) {
+    sendJson(res, 400, { error: 'AUDIO_TOO_SHORT', message: 'Recording was too short. Please speak for at least 1–2 seconds.' })
+    return
+  }
+
+  const ext = mimeType.includes('wav')
+    ? 'wav'
+    : mimeType.includes('ogg')
+      ? 'ogg'
+      : mimeType.includes('mp4')
+        ? 'm4a'
+        : 'webm'
+
+  const formData = new FormData()
+  formData.append('model', STT_MODEL)
+  formData.append('language_code', 'unknown')
+  formData.append('file', new Blob([audioBuffer], { type: mimeType }), `question.${ext}`)
+
+  const upstream = await fetch(`${SARVAM_BASE_URL}/speech-to-text`, {
+    method: 'POST',
+    headers: { 'api-subscription-key': apiKey },
+    body: formData,
+    signal: AbortSignal.timeout(30000),
+  })
+
+  const data = await upstream.json().catch(() => ({}))
+  if (!upstream.ok) {
+    sendJson(res, upstream.status, {
+      error: 'SARVAM_STT_ERROR',
+      message: data?.error?.message || data?.message || 'Speech-to-text request failed.',
+    })
+    return
+  }
+
+  sendJson(res, 200, {
+    transcript: data.transcript || '',
+    languageCode: data.language_code || 'unknown',
+  })
+}
+
+async function handleAsk(req, res) {
+  const apiKey = requireKey(res)
+  if (!apiKey) return
+
+  const body = await readJsonBody(req)
+  const { question, language = 'en', context = '' } = body
+
+  if (!question || typeof question !== 'string' || !question.trim()) {
+    sendJson(res, 400, { error: 'QUESTION_MISSING', message: 'Please provide a question.' })
+    return
+  }
+
+  const db = readDb()
+  const profileSnippet = db.profile
+    ? `Farmer Profile: Location=${db.profile.location || 'AP'}, Soil=${db.profile.soilType || 'unspecified'}, Crops=${(db.profile.crops || []).join(', ') || 'unspecified'}, Water=${db.profile.waterAvailability || 'unspecified'}.`
+    : ''
+
+  const combinedContext = [profileSnippet, context ? String(context).slice(0, 600) : '']
+    .filter(Boolean)
+    .join('\n')
+
+  const userContent = combinedContext
+    ? `${combinedContext}\n\nFarmer question: ${question.trim()}`
+    : question.trim()
+
+  const upstream = await fetch(`${SARVAM_BASE_URL}/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'api-subscription-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: CHAT_MODEL,
+      messages: [
+        { role: 'system', content: buildSystemPrompt(language) },
+        { role: 'user', content: userContent },
+      ],
+      temperature: 0.3,
+      max_tokens: 450,
+    }),
+  })
+
+  const data = await upstream.json().catch(() => ({}))
+  if (!upstream.ok) {
+    sendJson(res, upstream.status, {
+      error: 'SARVAM_CHAT_ERROR',
+      message: data?.error?.message || data?.message || 'AI response request failed.',
+    })
+    return
+  }
+
+  const answer = data?.choices?.[0]?.message?.content?.trim()
+  if (!answer) {
+    sendJson(res, 502, {
+      error: 'EMPTY_AI_RESPONSE',
+      message: 'Sarvam AI returned an empty response. Please try again.',
+    })
+    return
+  }
+
+  // Persist to history only if farmer profile consent is granted or default local session
+  const entry = {
+    id: `hist_${Date.now()}`,
+    question: question.trim(),
+    answer,
+    language,
+    createdAt: new Date().toISOString(),
+  }
+  db.history = [entry, ...db.history].slice(0, 30)
+  writeDb(db)
+
+  sendJson(res, 200, { answer, model: CHAT_MODEL, historyEntry: entry })
+}
+
+async function handleTts(req, res) {
+  const apiKey = requireKey(res)
+  if (!apiKey) return
+
+  const body = await readJsonBody(req)
+  const { text, language = 'en' } = body
+
+  if (!text || typeof text !== 'string' || !text.trim()) {
+    sendJson(res, 400, { error: 'TEXT_MISSING', message: 'No text provided for speech synthesis.' })
+    return
+  }
+
+  const cleanText = text.replace(/\*\*/g, '').replace(/[#_`]/g, '').trim().slice(0, 2400)
+
+  const upstream = await fetch(`${SARVAM_BASE_URL}/text-to-speech`, {
+    method: 'POST',
+    headers: {
+      'api-subscription-key': apiKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      text: cleanText,
+      target_language_code: toLanguageCode(language),
+      model: TTS_MODEL,
+      speaker: TTS_SPEAKER,
+    }),
+  })
+
+  const data = await upstream.json().catch(() => ({}))
+  if (!upstream.ok) {
+    sendJson(res, upstream.status, {
+      error: 'SARVAM_TTS_ERROR',
+      message: data?.error?.message || data?.message || 'Text-to-speech request failed.',
+    })
+    return
+  }
+
+  const audioBase64 = data?.audios?.[0]
+  if (!audioBase64) {
+    sendJson(res, 502, {
+      error: 'EMPTY_TTS_AUDIO',
+      message: 'Sarvam AI returned no audio output.',
+    })
+    return
+  }
+
+  sendJson(res, 200, { audioBase64, mimeType: 'audio/wav' })
+}
+
+async function handleSarvamConfig(res) {
+  const cfg = getAgentConfig()
+  const hasApiKey = Boolean(getApiKey())
+  // Never expose SARVAM_API_KEY to the browser
+  sendJson(res, 200, {
+    configured: isAgentConfigured(),
+    hasApiKey,
+    org_id: cfg.org_id,
+    workspace_id: cfg.workspace_id,
+    app_id: cfg.app_id,
+  })
+}
+
+async function handleSarvamRuntimeProxy(req, res, urlPath) {
+  const apiKey = requireKey(res)
+  if (!apiKey) return
+
+  // Strip /api/sarvam/ prefix and forward exact path + query string to Sarvam App Runtime
+  const fullUrl = new URL(req.url || '/', `http://localhost:${PORT}`)
+  const relativePath = urlPath.replace(/^\/api\/sarvam\/?/, '')
+  if (!/^orgs\/[^/]+\/workspaces\/[^/]+\/apps\/[^/]+\/url$/.test(relativePath)) {
+    sendJson(res, 400, {
+      error: 'INVALID_PROXY_PATH',
+      message: 'Only Sarvam voice agent signed URL requests are permitted on this proxy.',
+    })
+    return
+  }
+
+  const upstreamUrl = `${SARVAM_APP_RUNTIME_URL}${relativePath}${fullUrl.search}`
+  const upstream = await fetch(upstreamUrl, {
+    method: 'GET',
+    headers: {
+      'X-API-Key': apiKey,
+      Accept: 'application/json',
+    },
+  })
+
+  const bodyText = await upstream.text()
+  res.writeHead(upstream.status, {
+    'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key',
+  })
+  res.end(bodyText)
+}
+
+async function handlePestInspect(req, res) {
+  const body = await readJsonBody(req)
+  const { cropName = '', symptoms = '', hasImage = false, language = 'en' } = body
+
+  if (!hasImage) {
+    sendJson(res, 400, {
+      error: 'IMAGE_MISSING',
+      message: 'Please select a crop photograph before submitting.',
+    })
+    return
+  }
+
+  const isTe = language === 'te'
+  sendJson(res, 200, {
+    visionConnected: false,
+    status: 'PENDING_VISION_MODEL',
+    message: isTe
+      ? 'ఫోటో అప్‌లోడ్ స్వీకరించబడింది. ఆటోమేటిక్ AI ఇమేజ్ డయాగ్నోసిస్ మోడల్ ఇంకా కనెక్ట్ కాలేదు — తప్పుడు వ్యాధి నిర్ధారణను నివారించడానికి, దయచేసి ఈ ఫోటోను మీ సమీప రైతు సేవా కేంద్రం (RSK) లేదా KVK నిపుణులకు చూపించండి.'
+      : 'Photo received. Automated AI image diagnosis is pending a connected vision model — to avoid an unreliable guess, please share this photo with your local Rythu Seva Kendra (RSK) or KVK specialist for accurate inspection.',
+    checklist: isTe
+      ? [
+          `పంట: ${cropName || 'పేర్కొనబడలేదు'}`,
+          `గమనించిన లక్షణాలు: ${symptoms || 'ఆకులు, కాండం మరియు కాయలపై మచ్చలు లేదా పురుగులను పరిశీలించండి.'}`,
+          'వ్యాధి తీవ్రంగా ఉంటే (ఆకులు వాడిపోవడం, కాండం కుళ్ళు, వేగంగా వ్యాపించడం), తక్షణ నిపుణుల పరిశీలన అవసరం.',
+        ]
+      : [
+          `Crop: ${cropName || 'Not specified'}`,
+          `Observed notes: ${symptoms || 'Check leaf undersides, stem collar, and pods for insects or lesions.'}`,
+          'Expert inspection is required if wilting spreads rapidly, stems rot near soil, or pod boring exceeds local thresholds.',
+        ],
+  })
+}
+
+export const server = http.createServer(async (req, res) => {
+  const urlPath = (req.url || '/').split('?')[0]
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    })
+    res.end()
+    return
+  }
+
+  try {
+    if (req.method === 'GET' && urlPath === '/api/health') {
+      await handleHealth(res)
+    } else if (req.method === 'GET' && urlPath === '/api/sarvam/config') {
+      await handleSarvamConfig(res)
+    } else if (req.method === 'GET' && urlPath.startsWith('/api/sarvam/orgs/')) {
+      await handleSarvamRuntimeProxy(req, res, urlPath)
+    } else if (req.method === 'POST' && urlPath === '/api/voice/stt') {
+      await handleStt(req, res)
+    } else if (req.method === 'POST' && urlPath === '/api/voice/intent') {
+      const body = await readJsonBody(req).catch(() => null)
+      const result = classify(body)
+      sendJson(res, result.error === 'UNSUPPORTED_LANGUAGE' ? 422 : result.error ? 400 : 200, result)
+    } else if (req.method === 'POST' && urlPath === '/api/voice/ask') {
+      await handleAsk(req, res)
+    } else if (req.method === 'POST' && urlPath === '/api/voice/tts') {
+      await handleTts(req, res)
+    } else if (req.method === 'POST' && urlPath === '/api/pest/inspect') {
+      await handlePestInspect(req, res)
+    } else if (urlPath === '/api/profile') {
+      const db = readDb()
+      if (req.method === 'GET') {
+        sendJson(res, 200, { profile: db.profile })
+      } else if (req.method === 'POST') {
+        const body = await readJsonBody(req)
+        if (!body.consent) {
+          sendJson(res, 400, {
+            error: 'CONSENT_REQUIRED',
+            message: 'Explicit farmer consent is required before saving profile data.',
+          })
+          return
+        }
+        db.profile = {
+          name: String(body.name || '').trim().slice(0, 80),
+          location: String(body.location || '').trim().slice(0, 100),
+          preferredLanguage: body.preferredLanguage === 'te' ? 'te' : 'en',
+          landSize: String(body.landSize || '').trim().slice(0, 40),
+          soilType: String(body.soilType || 'black').trim(),
+          crops: Array.isArray(body.crops) ? body.crops.slice(0, 10) : [],
+          waterAvailability: String(body.waterAvailability || 'moderate').trim(),
+          consent: true,
+          updatedAt: new Date().toISOString(),
+        }
+        writeDb(db)
+        sendJson(res, 200, { profile: db.profile })
+      } else if (req.method === 'DELETE') {
+        db.profile = null
+        writeDb(db)
+        sendJson(res, 200, { profile: null })
+      } else {
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' })
+      }
+    } else if (urlPath === '/api/recommendations') {
+      const db = readDb()
+      if (req.method === 'GET') {
+        sendJson(res, 200, { items: db.recommendations })
+      } else if (req.method === 'POST') {
+        const body = await readJsonBody(req)
+        const item = {
+          id: `rec_${Date.now()}`,
+          category: String(body.category || 'General').slice(0, 40),
+          title: String(body.title || '').trim().slice(0, 120),
+          summary: String(body.summary || '').trim().slice(0, 500),
+          savedAt: new Date().toISOString(),
+        }
+        if (!item.title) {
+          sendJson(res, 400, { error: 'TITLE_REQUIRED', message: 'Recommendation title is required.' })
+          return
+        }
+        db.recommendations = [item, ...db.recommendations].slice(0, 30)
+        writeDb(db)
+        sendJson(res, 200, { items: db.recommendations, added: item })
+      } else if (req.method === 'DELETE') {
+        db.recommendations = []
+        writeDb(db)
+        sendJson(res, 200, { items: [] })
+      } else {
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' })
+      }
+    } else if (urlPath === '/api/history') {
+      const db = readDb()
+      if (req.method === 'GET') {
+        sendJson(res, 200, { items: db.history })
+      } else if (req.method === 'DELETE') {
+        db.history = []
+        writeDb(db)
+        sendJson(res, 200, { items: [] })
+      } else {
+        sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' })
+      }
+    } else {
+      sendJson(res, 404, { error: 'NOT_FOUND', message: 'API route not found.' })
+    }
+  } catch (err) {
+    console.error('[sarvam-server] Error:', err)
+    sendJson(res, 500, {
+      error: 'SERVER_ERROR',
+      message: err?.message || 'Unexpected backend server error.',
+    })
+  }
+})
+
+server.listen(PORT, () => {
+  const keyStatus = getApiKey() ? 'CONFIGURED' : 'NOT SET (add SARVAM_API_KEY in .env)'
+  console.log(`[Kissan Vox AI Backend] Running at http://localhost:${PORT}`)
+  console.log(`[Kissan Vox AI Backend] Sarvam API Key: ${keyStatus}`)
+  console.log(`[Kissan Vox AI Backend] Persistent DB: ${DB_PATH}`)
+})

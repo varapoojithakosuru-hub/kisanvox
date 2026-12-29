@@ -15,6 +15,7 @@ export default function Navbar({ t, language, onLanguageChange, onStartTalking }
   const navItems = [
     { id: 'home', label: t.nav.home },
     { id: 'features', label: t.nav.features },
+    { id: 'smart-tools', label: t.nav.smartTools },
     { id: 'schemes', label: t.nav.schemes },
     { id: 'how-it-works', label: t.nav.howItWorks },
     { id: 'about', label: t.nav.about },
