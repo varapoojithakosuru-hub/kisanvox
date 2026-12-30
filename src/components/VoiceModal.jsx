@@ -147,22 +147,58 @@ export default function VoiceModal({
   const startSession = async () => {
     setErrorMsg('')
 
-    if (!agentConfig.reachable) {
+    // Check secure context FIRST so mobile HTTP gets an unmistakable, helpful message
+    if (typeof window !== 'undefined' && (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)) {
       setUiState('error')
       setErrorMsg(
         isTe
-          ? 'బ్యాకెండ్ సర్వర్ ఆన్‌లో లేదు. టెర్మినల్‌లో `npm.cmd run server` రన్ చేయండి.'
-          : 'Backend proxy is not running. Start it with `npm.cmd run server`.'
+          ? 'మొబైల్ మైక్రోఫోన్ కోసం HTTPS లింక్ అవసరం. దయచేసి HTTP బదులుగా HTTPS టన్నెల్ లింక్‌ను తెరవండి.'
+          : isHi
+            ? 'मोबाइल माइक्रोफ़ोन के लिए HTTPS लिंक ज़रूरी है। कृपया HTTP के बजाय HTTPS लिंक खोलें।'
+            : 'Mobile browsers block the microphone on plain http:// links. Open the HTTPS link on your phone (mobile data) to use the microphone.'
       )
       return
     }
 
-    if (!agentConfig.configured) {
+    // Re-check backend proxy live in case the server just came back online
+    let liveConfig = agentConfig
+    if (!liveConfig.reachable || !liveConfig.configured) {
+      setUiState('connecting')
+      try {
+        const res = await fetch('/api/sarvam/config')
+        if (!res.ok) throw new Error('Backend proxy error')
+        const data = await res.json()
+        liveConfig = {
+          checked: true,
+          reachable: true,
+          configured: Boolean(data.configured),
+          hasApiKey: Boolean(data.hasApiKey),
+          org_id: data.org_id || '',
+          workspace_id: data.workspace_id || '',
+          app_id: data.app_id || '',
+        }
+        setAgentConfig(liveConfig)
+      } catch {
+        setUiState('error')
+        setErrorMsg(
+          isTe
+            ? 'బ్యాకెండ్ సర్వర్ ఆన్‌లో లేదు. టెర్మినల్‌లో `npm.cmd run server` రన్ చేయండి.'
+            : isHi
+              ? 'बैकएंड सर्वर चालू नहीं है। टर्मिनल में `npm.cmd run server` चलाएँ।'
+              : 'Backend proxy is not reachable. Make sure `npm.cmd run server` is running on the host laptop.'
+        )
+        return
+      }
+    }
+
+    if (!liveConfig.configured) {
       setUiState('error')
       setErrorMsg(
         isTe
           ? 'మీ `.env` ఫైల్‌లో SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID, SARVAM_APP_ID విలువలను జతచేసి బ్యాకెండ్ సర్వర్‌ను రీస్టార్ట్ చేయండి.'
-          : 'Add SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID, and SARVAM_APP_ID to your backend `.env` file and restart the server.'
+          : isHi
+            ? 'अपनी `.env` फ़ाइल में SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID और SARVAM_APP_ID जोड़ें और सर्वर रीस्टार्ट करें।'
+            : 'Add SARVAM_API_KEY, SARVAM_ORG_ID, SARVAM_WORKSPACE_ID, and SARVAM_APP_ID to your backend `.env` file and restart the server.'
       )
       return
     }
@@ -171,7 +207,8 @@ export default function VoiceModal({
     setUiState('connecting')
 
     try {
-      const audioInterface = new BrowserAudioInterface()
+      // Slightly boosted gain improves voice clarity on mobile phone speakers
+      const audioInterface = new BrowserAudioInterface(16000, { outputGain: 1.8 })
 
       const agent = new ConversationAgent({
         apiKey: '', // Kept empty on client; backend proxy injects SARVAM_API_KEY securely
@@ -179,9 +216,9 @@ export default function VoiceModal({
         platform: 'browser',
         audioInterface,
         config: {
-          org_id: agentConfig.org_id,
-          workspace_id: agentConfig.workspace_id,
-          app_id: agentConfig.app_id,
+          org_id: liveConfig.org_id,
+          workspace_id: liveConfig.workspace_id,
+          app_id: liveConfig.app_id,
           user_identifier: `kissan-vox-${Date.now()}`,
           user_identifier_type: 'custom',
           interaction_type: InteractionType.CALL,
